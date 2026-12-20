@@ -29,7 +29,7 @@
 
 // Animation related constants
 #define DEFAULT_TTF     33 // Default time to render a frame in ms, achieves 30 fps
-#define LOGS            true // Enable overlay with live data about the rendering process 
+#define LOGS            false // Enable overlay with live data about the rendering process 
 
 // Volatile definitions
 uint16_t frame_number = 0;
@@ -39,6 +39,7 @@ uint8_t fps = 30; // target framerate
 LinkedList<char*> animationFiles = LinkedList<char*>(); // Animation file list
 SPIClass * fspi = NULL;
 ST7567_FB * display = NULL; 
+File root;
 
 // This method prints lines of text, each from a new row
 void printOnScreen(const char *s, bool no_delay = false) {
@@ -58,28 +59,13 @@ void startSD() {
     printOnScreen("Card Mount Failed");
     return;
   }
-
-  // Fetch .pix files
-  File root = SD.open("/");
+  root = SD.open("/");
   if (!root) {
     printOnScreen("Failed to open root directory");
     return;
   }
-  File entry = root.openNextFile();
-  while (entry) {
-    if (!entry.isDirectory()) {
-      char * name = strdup(entry.name());
-      if(endsWith(name, ".pix")){
-        printOnScreen(name);
-        animationFiles.add(name);
-        free(name);
-      }
-      
-    }
-    entry.close();
-    entry = root.openNextFile();
-  }
-  root.close();
+  
+  // root.close();
 
   // frame_number = file.size() / FRAME_SIZE;
   // file.close();
@@ -113,6 +99,15 @@ bool endsWith(const char *str, const char *suffix) {
     return strncmp(str + lenstr - lensuffix, suffix, lensuffix) == 0;
 }
 
+char *prepend_char(char c, const char *s) {
+    size_t len = strlen(s);
+    char *out = (char*) malloc(len + 2);       // +1 for c, +1 for '\0'
+    if (!out) return NULL;
+
+    out[0] = c;
+    memcpy(out + 1, s, len + 1);       // copies the terminator too
+    return out;                        // caller must free()
+}
 
 uint16_t getAverage(uint16_t *array , uint16_t size){
   uint16_t sum = 0;
@@ -123,14 +118,8 @@ uint16_t getAverage(uint16_t *array , uint16_t size){
 }
 
 // Reads animation file frame by frame and loads each frame to a buffer
-void playAnimation(char *file_name) {
+void playAnimation(char *file_name, uint16_t reps) {
   uint16_t target_fps = 10;
-
-  File animation = SD.open(file_name);
-  if (!animation) {
-    printOnScreen("Failed to open animation file");
-    return;
-  }
 
   unsigned long start, finish = 0;
   uint16_t last_ttf, next_ttf = DEFAULT_TTF;
@@ -141,39 +130,51 @@ void playAnimation(char *file_name) {
   uint8_t m_a_pointer = 0;
   uint16_t frames, avg = 0;
 
-  // Only allows read if there are still bytes to read
-  while(animation.available()){
-    start = millis();
-    animation.read(current_frame, 1024); // Loads the entire frame in a single burst and advances the file pointer
-    displayFrame(next_ttf); // Decode and display the frame
-    frames++;
-    #if LOGS
-      if(frames % 2 == 0){
-        char buffer[64];
-        uint16_t fps = 1000/last_ttf;
-        sprintf(buffer, "a: %d", avg);
-        display->printStr(ALIGN_LEFT, 0, buffer);
-        sprintf(buffer, "f: %d", fps);
-        display->printStr(ALIGN_LEFT, 10, buffer);
-        display->display();
-      }
-    #endif
 
-    finish = millis();
-
-    // Check if target fps is being achieved and compensate
-    last_ttf = finish - start;
-    if (m_a_pointer == 16) m_a_pointer = 0;
-    moving_average[m_a_pointer] = last_ttf;
-    m_a_pointer++;
-    avg = getAverage(moving_average, averaging_distance);
-    if(avg == target_ttf) continue;
-    if(avg > target_ttf) {
-      if(next_ttf != 0) next_ttf--;
-      continue;
+    File animation = SD.open(file_name);
+    if (!animation) {
+      printOnScreen("Failed to open animation file");
+    
+      return;
     }
-    if(avg < target_ttf) next_ttf++;
+  // Only allows read if there are still bytes to read
+    while(animation.available()){
+      start = millis();
+      animation.read(current_frame, 1024); // Loads the entire frame in a single burst and advances the file pointer
+      displayFrame(next_ttf); // Decode and display the frame
+      frames++;
+      #if LOGS
+        if(frames % 2 == 0){
+          char buffer[64];
+          uint16_t fps = 1000/last_ttf;
+          sprintf(buffer, "a: %d", avg);
+          display->printStr(ALIGN_LEFT, 0, buffer);
+          sprintf(buffer, "f: %d", fps);
+          display->printStr(ALIGN_LEFT, 10, buffer);
+          display->display();
+        }
+      #endif
+
+      finish = millis();
+
+      // Check if target fps is being achieved and compensate
+      last_ttf = finish - start;
+      if (m_a_pointer == 16) m_a_pointer = 0;
+      moving_average[m_a_pointer] = last_ttf;
+      m_a_pointer++;
+      avg = getAverage(moving_average, averaging_distance);
+      if(avg == target_ttf) continue;
+      if(avg > target_ttf) {
+        if(next_ttf != 0) next_ttf--;
+        continue;
+      }
+      if(avg < target_ttf) next_ttf++;
+    }
+    animation.close();
+  if(reps!=0){
+    playAnimation(file_name, reps-1);
   }
+
 }
 
 
@@ -195,13 +196,31 @@ void loop() {
   delay(1000);
   display->clearDisplay();
 
-  for (int h = 0; h < animationFiles.size(); h++) {
-		playAnimation(animationFiles.get(h));
-	}
+
+  // Fetch .pix files
+  File entry = root.openNextFile();
+  while (entry) {
+    if (!entry.isDirectory()) {
+      //char * name = strdup(entry.name());
+      char * name = prepend_char('/', entry.name());
+      if(endsWith(name, ".pix")){
+        delay(500);
+        playAnimation(name, 5);
+        free(name);
+      } 
+    }
+    entry.close();
+    entry = root.openNextFile();
+  }
+  
+
+
+
 }
 
 // Decodes the byte code of a frame and sets appropriate pixels in the LCD buffer
 void displayFrame(uint8_t ms) {
+
   uint8_t x = 0;
   uint8_t y = 0;
   for (uint16_t i = 0; i < 1024; i++) {
