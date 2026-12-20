@@ -1,4 +1,4 @@
-#include <LinkedList.h>
+
 
 #include <SD.h>
 #include <sd_defines.h>
@@ -36,7 +36,6 @@ uint16_t frame_number = 0;
 byte current_frame[1024]; 
 uint16_t line = 0; // Control variable for printing text
 uint8_t fps = 30; // target framerate
-LinkedList<char*> animationFiles = LinkedList<char*>(); // Animation file list
 SPIClass * fspi = NULL;
 ST7567_FB * display = NULL; 
 File root;
