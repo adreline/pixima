@@ -205,10 +205,7 @@ void setup() {
 }
 
 void loop() {
-  delay(1000);
   display->clearDisplay();
-
-
   // Fetch .pix files
   File entry = root.openNextFile();
   while (entry) {
@@ -224,6 +221,7 @@ void loop() {
     entry.close();
     entry = root.openNextFile();
   }
+  root.rewindDirectory();
 }
 
 // Decodes the byte code of a frame and sets appropriate pixels in the LCD buffer
