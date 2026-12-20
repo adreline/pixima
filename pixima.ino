@@ -1,3 +1,5 @@
+#include <LinkedList.h>
+
 #include <SD.h>
 #include <sd_defines.h>
 #include <sd_diskio.h>
@@ -34,7 +36,7 @@ uint16_t frame_number = 0;
 byte current_frame[1024]; 
 uint16_t line = 0; // Control variable for printing text
 uint8_t fps = 30; // target framerate
-const char *animation_file = "/f4cef82a65d939b37bc849f52ee90034.pix"; // Animation file
+LinkedList<char*> animationFiles = LinkedList<char*>(); // Animation file list
 SPIClass * fspi = NULL;
 ST7567_FB * display = NULL; 
 
@@ -57,21 +59,36 @@ void startSD() {
     return;
   }
 
-  File file = SD.open(animation_file);
-  if(file){
-    printOnScreen("opened animation file");
-  }else{
-    printOnScreen("failed to open badapple.pix");
+  // Fetch .pix files
+  File root = SD.open("/");
+  if (!root) {
+    printOnScreen("Failed to open root directory");
     return;
   }
-  frame_number = file.size() / FRAME_SIZE;
-  file.close();
-  char buffer[36];
-  sprintf(buffer, "counted %d frames", frame_number);
-  printOnScreen(buffer);
+  File entry = root.openNextFile();
+  while (entry) {
+    if (!entry.isDirectory()) {
+      char * name = strdup(entry.name());
+      if(endsWith(name, ".pix")){
+        printOnScreen(name);
+        animationFiles.add(name);
+        free(name);
+      }
+      
+    }
+    entry.close();
+    entry = root.openNextFile();
+  }
+  root.close();
+
+  // frame_number = file.size() / FRAME_SIZE;
+  // file.close();
+  // char buffer[36];
+  // sprintf(buffer, "counted %d frames", frame_number);
+  // printOnScreen(buffer);
   delay(500);
 }
-// Starts the LCD
+// Starts the LCD 
 void startScreen() {
   display = new ST7567_FB(ST7567_DC, ST7567_RESET, ST7567_CS, fspi);
   display->init();
@@ -82,6 +99,22 @@ void startScreen() {
   printOnScreen("screen booted");
 }
 
+// Source - https://stackoverflow.com/a/744822
+// Posted by plinth, modified by community. See post 'Timeline' for change history
+// Retrieved 2026-12-20, License - CC BY-SA 2.5
+
+bool endsWith(const char *str, const char *suffix)
+{
+    if (!str || !suffix)
+        return 0;
+    size_t lenstr = strlen(str);
+    size_t lensuffix = strlen(suffix);
+    if (lensuffix >  lenstr)
+        return 0;
+    return strncmp(str + lenstr - lensuffix, suffix, lensuffix) == 0;
+}
+
+
 uint16_t getAverage(uint16_t *array , uint16_t size){
   uint16_t sum = 0;
   for(uint8_t i = 0; i < size; i++){
@@ -91,7 +124,19 @@ uint16_t getAverage(uint16_t *array , uint16_t size){
 }
 
 // Reads animation file frame by frame and loads each frame to a buffer
-void playAnimation(uint16_t target_fps) {
+void playAnimation() {
+
+  File animation = SD.open(animation_file);
+  if (!animation) {
+    printOnScreen("Failed to open animation file");
+    return;
+  }
+
+
+
+  uint16_t target_fps = 10;
+
+
   unsigned long start, finish = 0;
   uint16_t last_ttf, next_ttf = DEFAULT_TTF;
   uint16_t target_ttf = ((1.0/target_fps)*1000);
@@ -101,11 +146,6 @@ void playAnimation(uint16_t target_fps) {
   uint8_t m_a_pointer = 0;
   uint16_t frames, avg = 0;
 
-  File animation = SD.open(animation_file);
-  if (!animation) {
-    printOnScreen("Failed to open animation file");
-    return;
-  }
   // Only allows read if there are still bytes to read
   while(animation.available()){
     start = millis();
