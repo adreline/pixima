@@ -103,8 +103,7 @@ void startScreen() {
 // Posted by plinth, modified by community. See post 'Timeline' for change history
 // Retrieved 2026-12-20, License - CC BY-SA 2.5
 
-bool endsWith(const char *str, const char *suffix)
-{
+bool endsWith(const char *str, const char *suffix) {
     if (!str || !suffix)
         return 0;
     size_t lenstr = strlen(str);
@@ -124,18 +123,14 @@ uint16_t getAverage(uint16_t *array , uint16_t size){
 }
 
 // Reads animation file frame by frame and loads each frame to a buffer
-void playAnimation() {
+void playAnimation(char *file_name) {
+  uint16_t target_fps = 10;
 
-  File animation = SD.open(animation_file);
+  File animation = SD.open(file_name);
   if (!animation) {
     printOnScreen("Failed to open animation file");
     return;
   }
-
-
-
-  uint16_t target_fps = 10;
-
 
   unsigned long start, finish = 0;
   uint16_t last_ttf, next_ttf = DEFAULT_TTF;
@@ -199,7 +194,10 @@ void setup() {
 void loop() {
   delay(1000);
   display->clearDisplay();
-  playAnimation(10);
+
+  for (int h = 0; h < animationFiles.size(); h++) {
+		playAnimation(animationFiles.get(h));
+	}
 }
 
 // Decodes the byte code of a frame and sets appropriate pixels in the LCD buffer
